@@ -326,36 +326,36 @@ pub async fn run(
             // If no lockfile is found, error for `--locked` and `--frozen` when provided
             // via CLI. For environment variables, warn instead to avoid
             // breaking users who set `UV_LOCKED=1` globally.
+            let target = script.as_script().map(LockTarget::from);
+            let hint = || {
+                target.map_or_else(
+                    || "Save the script to a local file, then run `uv lock --no-locked --no-frozen --script <path>` for that file.".to_string(),
+                    LockTarget::lockfile_creation_hint,
+                )
+            };
+            let missing = |source| match target {
+                Some(target) => anyhow::Error::from(target.missing_lockfile(source)),
+                None => anyhow!(
+                    "{source} requires a local script with a lockfile. {}",
+                    hint()
+                ),
+            };
             if let LockCheck::Enabled(lock_check) = lock_check {
                 match lock_check {
-                    LockedSource::Cli(_) => {
-                        bail!(
-                            "Unable to find lockfile for Python script, but `{lock_check}` was provided. To create a lockfile, run `{}`.",
-                            "uv lock --script".green(),
-                        );
-                    }
-                    LockedSource::Env => {
-                        warn_user!(
-                            "No lockfile found for Python script (ignoring `{lock_check}`); run `{}` to generate a lockfile",
-                            "uv lock --script".green(),
-                        );
-                    }
+                    LockedSource::Cli(_) => return Err(missing(lock_check.into())),
+                    LockedSource::Env => warn_user!(
+                        "No lockfile found for Python script (ignoring `{lock_check}`). {}",
+                        hint()
+                    ),
                 }
             }
             if let Some(frozen_source) = frozen {
                 match frozen_source {
-                    FrozenSource::Cli(_) => {
-                        bail!(
-                            "Unable to find lockfile for Python script, but `{frozen_source}` was provided. To create a lockfile, run `{}`.",
-                            "uv lock --script".green(),
-                        );
-                    }
-                    FrozenSource::Env => {
-                        warn_user!(
-                            "No lockfile found for Python script (ignoring `--frozen`); run `{}` to generate a lockfile",
-                            "uv lock --script".green(),
-                        );
-                    }
+                    FrozenSource::Cli(_) => return Err(missing(frozen_source.into())),
+                    FrozenSource::Env => warn_user!(
+                        "No lockfile found for Python script (ignoring `{frozen_source}`). {}",
+                        hint()
+                    ),
                 }
             }
 

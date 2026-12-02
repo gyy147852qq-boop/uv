@@ -134,10 +134,8 @@ pub enum LockError {
     )]
     LockFormat(PathBuf, usize, LockedSource),
 
-    #[error(
-        "Unable to find lockfile at `{1}`, but {0} was provided. To create a lockfile, run `uv lock` or `uv sync` without the flag."
-    )]
-    MissingLockfile(MissingLockfileSource, PathBuf),
+    #[error("Unable to find lockfile at `{1}`, but {0} was provided.")]
+    MissingLockfile(MissingLockfileSource, PathBuf, String),
 
     #[error(
         "The lockfile at `uv.lock` needs to be updated, but {1} was provided: Missing workspace member `{0}`."
@@ -313,8 +311,8 @@ impl Hinted for LockError {
             Self::Resolve(error) => error.hints(),
             Self::Lock(error) => error.hints(),
             Self::PythonSelection(error) => error.hints(),
-            Self::MissingLockfile(..)
-            | Self::UnsupportedLockVersion(..)
+            Self::MissingLockfile(_, _, hint) => Hints::from(hint.as_str()),
+            Self::UnsupportedLockVersion(..)
             | Self::UnparsableLockVersion(..)
             | Self::LockSerialization(_)
             | Self::DisjointEnvironment(..)

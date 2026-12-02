@@ -17,6 +17,7 @@ use uv_distribution_types::{
     Index, IndexLocations, MinimumLibcVersion, NameRequirementSpecification, Requirement,
     RequiresPython,
 };
+use uv_fs::Simplified;
 use uv_lock::Lock;
 use uv_normalize::{GroupName, PackageName};
 use uv_pep508::RequirementOrigin;
@@ -361,13 +362,31 @@ impl<'lock> LockTarget<'lock> {
             .map(|(lock, _contents)| lock))
     }
 
+    /// Report a missing lockfile with a command to create it for this target.
+    pub fn missing_lockfile(self, source: MissingLockfileSource) -> LockError {
+        LockError::MissingLockfile(source, self.lock_filename(), self.lockfile_creation_hint())
+    }
+
+    /// Describe how to create a lockfile for this target.
+    pub fn lockfile_creation_hint(self) -> String {
+        let (flag, path) = match self {
+            Self::Workspace(workspace) => ("--project", workspace.install_path().as_path()),
+            Self::Script(script) => ("--script", script.path.as_path()),
+        };
+        // Absolute paths also identify the selected target after a directory change.
+        let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        format!(
+            "To create the lockfile, run `uv lock --no-locked --no-frozen` with `{flag}` set to `{}` and the same resolution options.",
+            path.simplified_display(),
+        )
+    }
+
     /// Read an existing lockfile and validate that it contains the discovered workspace members.
     pub async fn read_frozen(self, source: MissingLockfileSource) -> Result<Lock, LockError> {
-        let lock_filename = self.lock_filename();
         let existing = self
             .read()
             .await?
-            .ok_or(LockError::MissingLockfile(source, lock_filename))?;
+            .ok_or_else(|| self.missing_lockfile(source))?;
 
         // Check if the discovered workspace members match the locked workspace members.
         if let Self::Workspace(workspace) = self {
